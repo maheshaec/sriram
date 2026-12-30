@@ -1,0 +1,119 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function me(uid) { return signed() && request.auth.uid == uid; }
+    function admin() {
+      return signed() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.enabled == true;
+    }
+    function owner(phone) {
+      return signed() && phone is string && phone.matches('[6-9][0-9]{9}')
+        && get(/databases/$(database)/documents/customers/$(phone)).data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/customers/$(phone)).data.active == true;
+    }
+    function now(d) { return d.createdAt == request.time; }
+    function validLine(items, i) {
+      return items.size() <= i || (
+        items[i] is map && items[i].keys().hasOnly(['id','qty'])
+        && items[i].id is string && items[i].id.matches('[a-zA-Z0-9_-]{1,64}')
+        && items[i].qty is int && items[i].qty > 0 && items[i].qty <= 10000000);
+    }
+    function validRequest(d) {
+      return d.keys().hasOnly(['name','phone','email','createdAt','state'])
+        && now(d) && d.state == 'pending' && d.email == request.auth.token.email
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.phone is string && d.phone.matches('[6-9][0-9]{9}');
+    }
+    function validOrder(d) {
+      let lines = d.items;
+      return d.keys().hasOnly(['items','customer','createdAt','status','source','method'])
+        && d.status == 'pending' && d.source == 'app' && d.method in ['cash','upi']
+        && now(d) && owner(d.customer)
+        && get(/databases/$(database)/documents/business_settings/shop).data.open == true
+        && lines is list && lines.size() > 0 && lines.size() <= 12
+        && validLine(lines,0) && validLine(lines,1) && validLine(lines,2)
+        && validLine(lines,3) && validLine(lines,4) && validLine(lines,5)
+        && validLine(lines,6) && validLine(lines,7) && validLine(lines,8)
+        && validLine(lines,9) && validLine(lines,10) && validLine(lines,11);
+    }
+    function saneInvoice(d,id) {
+      let pay = getAfter(/databases/$(database)/documents/payments/$(id)).data;
+      return d.gross is int && d.gross > 0 && d.gross <= 999999999
+        && d.manual is int && d.manual >= 0 && d.reward is int && d.reward >= 0
+        && d.reward * 4 <= d.gross && d.paid is int && d.paid > 0
+        && d.paid == d.gross - d.manual - d.reward
+        && d.method in ['cash','upi'] && d.status == 'paid' && now(d)
+        && d.welcome is int && d.welcome >= 0 && d.balance is int && d.balance >= 0
+        && (d.customer != '' || (d.welcome == 0 && d.reward == 0 && d.balance == 0))
+        && pay.amount == d.paid && pay.method == d.method && pay.status == d.status
+        && pay.createdAt == request.time;
+    }
+    function reversal() {
+      return resource.data.status == 'paid' && request.resource.data.status in ['cancelled','refunded']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reason','reversedAt'])
+        && request.resource.data.reason is string && request.resource.data.reason.size() > 0
+        && request.resource.data.reversedAt == request.time;
+    }
+    match /admins/{uid} { allow get: if me(uid); }
+    match /link_requests/{uid} {
+      allow get: if me(uid) || admin();
+      allow list: if admin();
+      allow create: if me(uid) && validRequest(request.resource.data);
+      allow update: if admin() || (me(uid) && resource.data.state == 'rejected' && validRequest(request.resource.data));
+    }
+    match /customers/{phone} {
+      allow get: if admin() || (signed() && resource.data.uid == request.auth.uid && resource.data.active);
+      allow list: if admin();
+      allow create, update: if admin() && phone.matches('[6-9][0-9]{9}') && request.resource.data.active is bool;
+    }
+    match /business_settings/shop {
+      allow read: if signed();
+      allow create, update: if admin() && request.resource.data.percent is int
+        && request.resource.data.percent >= 0 && request.resource.data.percent <= 25
+        && request.resource.data.welcome is int && request.resource.data.welcome >= 0;
+    }
+    match /products/{id} {
+      allow read: if signed();
+      allow create, update: if admin() && request.resource.data.stock is int
+        && request.resource.data.stock >= 0 && request.resource.data.stock <= 10000000
+        && request.resource.data.price is int && request.resource.data.price > 0;
+    }
+    match /orders/{id} {
+      allow read: if admin() || owner(resource.data.customer);
+      allow create: if admin() || (signed() && id.matches('[a-zA-Z0-9]{20}') && validOrder(request.resource.data));
+      allow update: if admin();
+    }
+    match /invoices/{id} {
+      allow read: if admin() || owner(resource.data.customer);
+      allow create: if admin() && saneInvoice(request.resource.data,id);
+      allow update: if admin() && reversal()
+        && getAfter(/databases/$(database)/documents/payments/$(id)).data.status == request.resource.data.status;
+    }
+    match /payments/{id} {
+      allow read: if admin();
+      allow create: if admin() && now(request.resource.data) && request.resource.data.status == 'paid'
+        && getAfter(/databases/$(database)/documents/invoices/$(id)).data.paid == request.resource.data.amount;
+      allow update: if admin() && reversal()
+        && getAfter(/databases/$(database)/documents/invoices/$(id)).data.status == request.resource.data.status;
+    }
+    match /reward_wallets/{phone} {
+      allow read: if admin() || owner(phone);
+      allow create, update: if admin() && request.resource.data.balance is int && request.resource.data.balance >= 0
+        && request.resource.data.earned is int && request.resource.data.earned >= 0
+        && request.resource.data.redeemed is int && request.resource.data.redeemed >= 0
+        && request.resource.data.purchases is int && request.resource.data.purchases >= 0;
+    }
+    match /reward_transactions/{id} {
+      allow read: if admin() || owner(resource.data.customer);
+      allow create: if admin() && now(request.resource.data) && request.resource.data.reason.size() > 0;
+    }
+    match /{collection}/{id} {
+      allow read: if collection in ['inventory','stock_transactions','audit_logs','expenses','daily_reports','sales','voids'] && admin();
+      allow create: if collection in ['stock_transactions','audit_logs','expenses','sales','voids'] && admin() && now(request.resource.data);
+      allow create,update: if collection in ['inventory','daily_reports'] && admin();
+    }
+  }
+}

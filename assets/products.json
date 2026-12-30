@@ -1,0 +1,82 @@
+[
+  {
+    "image": "tomato",
+    "name": "Tomato",
+    "ta": "தக்காளி",
+    "category": "Vegetables",
+    "cost": 2400,
+    "price": 3200,
+    "unit": "kg",
+    "low": 1000
+  },
+  {
+    "image": "onion",
+    "name": "Onion",
+    "ta": "வெங்காயம்",
+    "category": "Bulbs",
+    "cost": 3200,
+    "price": 4000,
+    "unit": "kg",
+    "low": 1000
+  },
+  {
+    "image": "potato",
+    "name": "Potato",
+    "ta": "உருளைக்கிழங்கு",
+    "category": "Roots",
+    "cost": 2500,
+    "price": 3400,
+    "unit": "kg",
+    "low": 1000
+  },
+  {
+    "image": "carrot",
+    "name": "Carrot",
+    "ta": "கேரட்",
+    "category": "Roots",
+    "cost": 4100,
+    "price": 5600,
+    "unit": "kg",
+    "low": 1000
+  },
+  {
+    "image": "brinjal",
+    "name": "Brinjal",
+    "ta": "கத்தரிக்காய்",
+    "category": "Vegetables",
+    "cost": 2900,
+    "price": 4400,
+    "unit": "kg",
+    "low": 1000
+  },
+  {
+    "image": "chilli",
+    "name": "Green chilli",
+    "ta": "பச்சை மிளகாய்",
+    "category": "Vegetables",
+    "cost": 4600,
+    "price": 6000,
+    "unit": "kg",
+    "low": 1000
+  },
+  {
+    "image": "cabbage",
+    "name": "Cabbage",
+    "ta": "முட்டைக்கோஸ்",
+    "category": "Greens",
+    "cost": 1800,
+    "price": 2600,
+    "unit": "kg",
+    "low": 1000
+  },
+  {
+    "image": "lemon",
+    "name": "Lemon",
+    "ta": "எலுமிச்சை",
+    "category": "Fruit",
+    "cost": 300,
+    "price": 500,
+    "unit": "pc",
+    "low": 5
+  }
+]
